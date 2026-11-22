@@ -128,7 +128,10 @@
     .section-head { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 17px; }
     .section-kicker { margin: 0 0 2px; color: var(--green); font: 700 9px/1.5 "DM Sans", sans-serif; letter-spacing: .2em; direction: ltr; text-transform: uppercase; }
     .section-title { margin: 0; color: var(--forest); font-size: 25px; font-weight: 900; line-height: 1.4; }
-    .section-note { color: var(--muted); font-size: 11px; white-space: nowrap; }
+    .section-note { color: var(--muted); font-size: 10px; max-width: 48%; text-align: left; line-height: 1.6; }
+    .section-note.is-ok { color: var(--green); }
+    .section-note.is-error { color: #92732a; }
+    [hidden] { display: none !important; }
     .featured {
       position: relative; overflow: hidden; display: flex; justify-content: space-between; align-items: center; gap: 12px;
       min-height: 112px; padding: 18px 20px; border-radius: var(--radius);
@@ -281,16 +284,16 @@
           <p class="section-kicker">A LITTLE SOMETHING FOR EVERY MOOD</p>
           <h2 class="section-title" id="menuTitle">منوی مونته</h2>
         </div>
-        <span class="section-note">با عشق آماده می‌شود ♡</span>
+        <span class="section-note" id="menuLoadStatus" role="status" aria-live="polite">در حال دریافت منوی به‌روز...</span>
       </div>
 
-      <article class="featured" aria-label="پیشنهاد ویژه مونته">
+      <article class="featured" id="featuredCard" aria-label="پیشنهاد ویژه مونته">
         <div class="featured-copy">
           <span class="featured-label">MONTE SPECIAL</span>
-          <h3>مونته سیگنیچر</h3>
-          <p>یک انتخاب ویژه از منوی مونته</p>
+          <h3 id="featuredName">مونته سیگنیچر</h3>
+          <p id="featuredDescription">یک انتخاب ویژه از منوی مونته</p>
         </div>
-        <div class="featured-price" aria-label="قیمت ۳۲۱">۳۲۱</div>
+        <div class="featured-price" id="featuredPrice" aria-label="قیمت ۳۲۱">۳۲۱</div>
       </article>
 
       <div class="menu-tools">
@@ -344,7 +347,11 @@
   <script>
     (() => {
       'use strict';
-      const TABS = [
+
+      // منبع عمومی و فقط‌خواندنی اطلاعات منوی کافه مونته در Google Sheets
+      const MENU_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTe79yj0GRboElXBvZ7AbGxW-IU6UD9XaJbXuzXuqN1u7MAdBkz6_hupueI6rqwK6SA8MVtdYVpJw1q/pub?gid=1258430365&single=true&output=csv';
+
+      let TABS = [
         ['food', 'غذا و پیش‌غذا'],
         ['coffee', 'قهوه و نوشیدنی گرم'],
         ['mock', 'ماکتیل'],
@@ -352,7 +359,7 @@
         ['tea', 'چای و دمنوش'],
         ['hookah', 'قلیان (هوکا)']
       ];
-      const MENU = {
+      let MENU = {
         food: [
           { title: 'غذای اصلی', items: [['پاستا الفردو چیکن', 622], ['پنینی مرغ', 495], ['بشقاب رژیمی', 855]] },
           { title: 'پیش غذا', items: [['سالاد سزار', 605], ['سیب زمینی', 349]] }
@@ -390,7 +397,177 @@
       const listEl = document.getElementById('menuList');
       const searchEl = document.getElementById('menuSearch');
       const panelEl = document.getElementById('menuPanel');
+      const statusEl = document.getElementById('menuLoadStatus');
+      const featuredCard = document.getElementById('featuredCard');
+      const featuredName = document.getElementById('featuredName');
+      const featuredPrice = document.getElementById('featuredPrice');
+      const featuredDescription = document.getElementById('featuredDescription');
       let currentCategory = 'food';
+
+      function normalizeDigits(value) {
+        return String(value ?? '')
+          .replace(/[۰-۹]/g, digit => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit))
+          .replace(/[٠-٩]/g, digit => '٠١٢٣٤٥٦٧٨٩'.indexOf(digit));
+      }
+
+      function parseCSV(source) {
+        const text = String(source ?? '').replace(/^\uFEFF/, '');
+        const rows = [];
+        let row = [];
+        let cell = '';
+        let quoted = false;
+
+        for (let i = 0; i < text.length; i += 1) {
+          const char = text[i];
+          if (quoted) {
+            if (char === '"' && text[i + 1] === '"') {
+              cell += '"';
+              i += 1;
+            } else if (char === '"') {
+              quoted = false;
+            } else {
+              cell += char;
+            }
+          } else if (char === '"') {
+            quoted = true;
+          } else if (char === ',') {
+            row.push(cell);
+            cell = '';
+          } else if (char === '\n') {
+            row.push(cell.replace(/\r$/, ''));
+            if (row.some(value => String(value).trim() !== '')) rows.push(row);
+            row = [];
+            cell = '';
+          } else {
+            cell += char;
+          }
+        }
+        if (cell.length || row.length) {
+          row.push(cell.replace(/\r$/, ''));
+          if (row.some(value => String(value).trim() !== '')) rows.push(row);
+        }
+        return rows;
+      }
+
+      function headerKey(value) {
+        return String(value ?? '').trim().replace(/\u200c/g, '').replace(/\s+/g, '');
+      }
+
+      function parsePrice(value) {
+        const normalized = normalizeDigits(value).replace(/[\s,،٬]/g, '').replace(/[^0-9.-]/g, '');
+        if (!normalized) return null;
+        const price = Number(normalized);
+        return Number.isFinite(price) && price >= 0 ? price : null;
+      }
+
+      function applyPublishedRows(rows) {
+        if (!Array.isArray(rows) || rows.length < 2) {
+          throw new Error('فایل CSV خالی است یا سطرهای منو در آن پیدا نشد.');
+        }
+
+        const headers = rows[0].map(headerKey);
+        const findColumn = (name, fallback) => {
+          const index = headers.indexOf(headerKey(name));
+          return index >= 0 ? index : fallback;
+        };
+        const col = {
+          category: findColumn('دسته اصلی', 0),
+          subgroup: findColumn('زیرگروه', 1),
+          name: findColumn('نام محصول', 2),
+          price: findColumn('قیمت', 3),
+          description: findColumn('توضیحات', 4),
+          status: findColumn('وضعیت', 5),
+          order: findColumn('ترتیب نمایش', 6),
+          featured: findColumn('پیشنهاد ویژه', 7)
+        };
+
+        const records = rows.slice(1).map((cells, index) => {
+          const get = key => String(cells[col[key]] ?? '').trim();
+          const orderText = normalizeDigits(get('order')).replace(/[^0-9.-]/g, '');
+          return {
+            category: get('category'),
+            subgroup: get('subgroup'),
+            name: get('name'),
+            price: parsePrice(get('price')),
+            description: get('description'),
+            status: get('status'),
+            order: orderText ? Number(orderText) : index + 1,
+            featured: get('featured')
+          };
+        }).filter(item => {
+          if (!item.name || !item.category || item.price === null) return false;
+          return !/(غیرفعال|ناموجود|مخفی|خاموش|false|^no$|^0$)/i.test(item.status);
+        }).sort((a, b) => a.order - b.order);
+
+        if (!records.length) throw new Error('محصول فعال و معتبری در برگه Menu پیدا نشد.');
+
+        const nextTabs = [];
+        const nextMenu = {};
+        const categoryKeys = new Map();
+        let featuredItem = null;
+
+        records.forEach(item => {
+          const categoryName = item.category || 'سایر';
+          if (!categoryKeys.has(categoryName)) {
+            const key = `menu-category-${nextTabs.length + 1}`;
+            categoryKeys.set(categoryName, key);
+            nextTabs.push([key, categoryName]);
+            nextMenu[key] = [];
+          }
+
+          const key = categoryKeys.get(categoryName);
+          const groupName = item.subgroup || categoryName;
+          let group = nextMenu[key].find(entry => entry.title === groupName);
+          if (!group) {
+            group = { title: groupName, items: [] };
+            nextMenu[key].push(group);
+          }
+          group.items.push([item.name, item.price]);
+          if (item.description && !group.note) group.note = item.description;
+
+          if (!featuredItem && /^(بله|آری|yes|true|1)$/i.test(item.featured.trim())) {
+            featuredItem = item;
+          }
+        });
+
+        TABS = nextTabs;
+        MENU = nextMenu;
+        currentCategory = TABS[0][0];
+        renderTabs();
+        panelEl.setAttribute('aria-labelledby', `tab-${currentCategory}`);
+        renderMenu();
+
+        if (featuredItem) {
+          featuredName.textContent = featuredItem.name;
+          featuredPrice.textContent = toFa(featuredItem.price);
+          featuredPrice.setAttribute('aria-label', `قیمت ${toFa(featuredItem.price)}`);
+          featuredDescription.textContent = featuredItem.description || 'یک انتخاب ویژه از منوی مونته';
+          featuredCard.hidden = false;
+        } else {
+          featuredCard.hidden = true;
+        }
+      }
+
+      async function loadPublishedMenu() {
+        try {
+          const response = await fetch(MENU_CSV_URL, { method: 'GET', mode: 'cors', cache: 'no-store' });
+          if (!response.ok) throw new Error(`دریافت منو ناموفق بود (${response.status}).`);
+          const csvText = await response.text();
+          if (!csvText || /^\s*<!doctype html|^\s*<html/i.test(csvText)) {
+            throw new Error('به‌جای فایل CSV، صفحه وب دریافت شد.');
+          }
+          applyPublishedRows(parseCSV(csvText));
+          statusEl.textContent = 'منو به‌روز شد';
+          statusEl.classList.remove('is-error');
+          statusEl.classList.add('is-ok');
+        } catch (error) {
+          // در صورت قطعی اینترنت یا در دسترس نبودن Google Sheets، منوی پشتیبان داخل همین فایل نمایش داده می‌شود.
+          statusEl.textContent = 'نمایش نسخه پشتیبان منو';
+          statusEl.classList.remove('is-ok');
+          statusEl.classList.add('is-error');
+          console.warn('Café Monte menu could not be refreshed from Google Sheets:', error);
+        }
+      }
 
       function renderTabs() {
         tabsEl.replaceChildren();
@@ -473,6 +650,7 @@
       renderTabs();
       panelEl.setAttribute('aria-labelledby', 'tab-food');
       renderMenu();
+      loadPublishedMenu();
     })();
   </script>
 </body>
