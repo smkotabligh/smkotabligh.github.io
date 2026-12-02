@@ -183,6 +183,8 @@
       animation: arrive .28s ease both;
     }
     .item-name { color: #234637; font-size: 14px; font-weight: 700; line-height: 1.65; }
+    .item-copy { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .item-description { color: var(--muted); font-size: 11px; line-height: 1.7; font-weight: 400; }
     .item-price {
       flex: 0 0 auto; min-width: 49px; padding: 4px 10px; text-align: center;
       border: 1px solid #e2eddf; border-radius: 10px; background: #f1f7ed;
@@ -348,31 +350,26 @@
     (() => {
       'use strict';
 
-      // منبع عمومی و فقط‌خواندنی اطلاعات منوی کافه مونته در Google Sheets
-      const MENU_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQ5HQpVH3KjZqvrq050TSgPxvusnbc6bspcjPwGU1rzalrLp6hS3QmzP1so5UZ0j6JFRoMpH-kVQsKM/pub?gid=563918142&single=true&output=csv';
+      // Google Sheets تنها منبع منو در حالت دریافت موفق است؛ داده‌های زیر فقط نسخه پشتیبان‌اند.
+      const MENU_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT5807o_3StdYo_fB4Hvfjl2wzBq0QnJjTunu36xGBxcU1ZQ_db87kG4vloFp2ObFiAxgsp-inylTOV/pub?gid=310692503&single=true&output=csv';
 
       let TABS = [
-        ['food', 'غذا و پیش‌غذا'],
-        ['coffee', 'قهوه و نوشیدنی گرم'],
-        ['mock', 'ماکتیل'],
-        ['shake', 'شیک'],
-        ['tea', 'چای و دمنوش'],
+        ['food', 'غذا و پیش‌غذا'], ['coffee', 'قهوه و نوشیدنی گرم'],
+        ['mock', 'ماکتیل'], ['shake', 'شیک'], ['tea', 'چای و دمنوش'],
         ['hookah', 'قلیان (هوکا)']
       ];
       let MENU = {
         food: [
-          { title: 'غذای اصلی', items: [['پاستا الفردو چیکن', 622], ['پاستا', 349], ['پنینی مرغ', 495], ['بشقاب رژیمی', 855]] },
+          { title: 'غذای اصلی', items: [['پاستا الفردو چیکن', 622], ['پنینی مرغ', 495], ['بشقاب رژیمی', 855]] },
           { title: 'پیش غذا', items: [['سالاد سزار', 605], ['سیب زمینی', 349]] }
         ],
-        coffee: [
-          { title: 'بر پایه قهوه', items: [
-            ['اسپرسو تک', 147], ['دبل', 159], ['موکا', 262], ['امریکانو', 184], ['لاته', 219],
-            ['کاپوچینو', 217], ['کورتادو', 209], ['کارامل ماکیاتو', 254], ['ماکیاتو وانیل', 254],
-            ['ماکیاتو فندق', 254], ['ماکیاتو آیریش', 254], ['لاته زنجبیل', 241], ['کوکو لاته', 254],
-            ['آفوگاتو', 228], ['ماچا کوکو استرابری', 303], ['ماچا لاته', 283], ['فراپاچینو شکلاتی', 299],
-            ['فراپاچینو وانیل', 285]
-          ], note: 'تمام نوشیدنی‌های بر پایه قهوه به‌صورت گرم و سرد قابل سرو هستند.' }
-        ],
+        coffee: [{ title: 'بر پایه قهوه', items: [
+          ['اسپرسو تک', 147], ['دبل', 159], ['موکا', 262], ['امریکانو', 184], ['لاته', 219],
+          ['کاپوچینو', 217], ['کورتادو', 209], ['کارامل ماکیاتو', 254], ['ماکیاتو وانیل', 254],
+          ['ماکیاتو فندق', 254], ['ماکیاتو آیریش', 254], ['لاته زنجبیل', 241], ['کوکو لاته', 254],
+          ['آفوگاتو', 228], ['ماچا کوکو استرابری', 303], ['ماچا لاته', 283], ['فراپاچینو شکلاتی', 299],
+          ['فراپاچینو وانیل', 285]
+        ], note: 'تمام نوشیدنی‌های بر پایه قهوه به‌صورت گرم و سرد قابل سرو هستند.' }],
         mock: [{ title: 'ماکتیل', items: [
           ['لیدی سور', 290], ['هاوانا دریم', 304], ['مونته سیگنیچر', 321], ['کوکونادین', 308],
           ['جینجرید', 288], ['موهیتو', 268], ['رد موهیتو', 268], ['لیموناد', 248], ['بلو لاو', 305], ['آبمیوه طبیعی', 180]
@@ -404,105 +401,60 @@
       const featuredDescription = document.getElementById('featuredDescription');
       let currentCategory = 'food';
 
-      // افزایش قبلی ۱۰ واحدی حفظ شده؛ همه شیک‌ها ۲۰ واحد دیگر گران‌تر شده‌اند.
-      const PRICE_INCREASE = 10;
-      const SHAKE_EXTRA_INCREASE = 20;
-      const NEW_SHAKE_NAME = 'شیک کاو بوی';
-      const NEW_SHAKE_PRICE = 444;
-      const EXACT_PRICE_OVERRIDES = new Map([
-        ['جینجر شات', 200],
-        ['پاستا', 349],
-        ['چای سیاه', 90],
-        ['سیب زمینی', 339],
-        ['هات چاکلت', 261],
-        ['چای ماسالا', 233],
-        ['ماسالا', 150]
+      const normalizeDigits = value => String(value ?? '')
+        .replace(/[۰-۹]/g, digit => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit))
+        .replace(/[٠-٩]/g, digit => '٠١٢٣٤٥٦٧٨٩'.indexOf(digit));
+      const normalizeText = value => String(value ?? '').trim()
+        .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک')
+        .replace(/[\u200c\u200d\u0640]/g, '').replace(/\s+/g, ' ')
+        .toLocaleLowerCase('fa');
+      const headerKey = value => normalizeText(value).replace(/\s/g, '');
+      const sortNumber = value => {
+        const normalized = normalizeDigits(value).replace(/[،,٬\s]/g, '');
+        if (!normalized) return null;
+        const number = Number(normalized);
+        return Number.isFinite(number) ? number : null;
+      };
+
+      // نام‌های رایج و شکل‌های نوشتاری نزدیک به هم به یک دسته استاندارد تبدیل می‌شوند.
+      const CATEGORY_ALIASES = new Map([
+        ['غذا و پیش غذا', 'غذا و پیش‌غذا'], ['غذاوپیشغذا', 'غذا و پیش‌غذا'], ['غذا', 'غذا و پیش‌غذا'], ['پیش غذا', 'غذا و پیش‌غذا'],
+        ['قهوه و نوشیدنی گرم', 'قهوه و نوشیدنی گرم'], ['قهوه', 'قهوه و نوشیدنی گرم'], ['نوشیدنی گرم', 'قهوه و نوشیدنی گرم'],
+        ['ماکتیل', 'ماکتیل'], ['ماکتل', 'ماکتیل'], ['شیک', 'شیک'],
+        ['چای و دمنوش', 'چای و دمنوش'], ['چای', 'چای و دمنوش'], ['دمنوش', 'چای و دمنوش'],
+        ['قلیان', 'قلیان (هوکا)'], ['قلیان هوکا', 'قلیان (هوکا)'], ['هوکا', 'قلیان (هوکا)']
       ]);
-
-      function displayedPrice(name, price) {
-        if (EXACT_PRICE_OVERRIDES.has(name)) return EXACT_PRICE_OVERRIDES.get(name);
-        if (String(name).includes('شیک')) {
-          return Number(price) + (name === NEW_SHAKE_NAME ? SHAKE_EXTRA_INCREASE : PRICE_INCREASE + SHAKE_EXTRA_INCREASE);
-        }
-        return Number(price) + PRICE_INCREASE;
+      function canonicalCategory(value) {
+        const normalized = normalizeText(value);
+        return CATEGORY_ALIASES.get(normalized) || String(value).trim().replace(/[يى]/g, 'ی').replace(/ك/g, 'ک');
       }
-
-      function ensureRequestedProducts() {
-        const addToCategory = (categoryPattern, groupTitle, productName, productPrice) => {
-          let tab = TABS.find(([, label]) => categoryPattern.test(label));
-          if (!tab) return;
-          const [key] = tab;
-          if (!MENU[key]) MENU[key] = [];
-          if (MENU[key].some(group => group.items.some(([name]) => name === productName))) return;
-          let group = MENU[key].find(entry => entry.title === groupTitle);
-          if (!group) {
-            group = { title: groupTitle, items: [] };
-            MENU[key].push(group);
-          }
-          group.items.push([productName, productPrice]);
-        };
-
-        addToCategory(/غذا/, 'غذای اصلی', 'پاستا', 349);
-        addToCategory(/چای|دمنوش/, 'چای و دمنوش', 'جینجر شات', 200);
-      }
-
-      function ensureNewShakeItem() {
-        let shakeTab = TABS.find(([key, label]) => /شیک/.test(label));
-        if (!shakeTab) {
-          shakeTab = ['shake', 'شیک'];
-          TABS.push(shakeTab);
-          MENU[shakeTab[0]] = [];
-        }
-        const [key] = shakeTab;
-        if (!MENU[key]) MENU[key] = [];
-        if (!MENU[key].length) MENU[key].push({ title: 'شیک', items: [] });
-        const firstGroup = MENU[key][0];
-        if (!firstGroup.items.some(([name]) => name === NEW_SHAKE_NAME)) {
-          firstGroup.items.push([NEW_SHAKE_NAME, NEW_SHAKE_PRICE]);
-        }
-      }
-
-      ensureNewShakeItem();
-      ensureRequestedProducts();
-
-      function normalizeDigits(value) {
-        return String(value ?? '')
-          .replace(/[۰-۹]/g, digit => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit))
-          .replace(/[٠-٩]/g, digit => '٠١٢٣٤٥٦٧٨٩'.indexOf(digit));
-      }
+      function categoryIdentity(value) { return normalizeText(canonicalCategory(value)); }
 
       function parseCSV(source) {
         const text = String(source ?? '').replace(/^\uFEFF/, '');
         const rows = [];
-        let row = [];
-        let cell = '';
-        let quoted = false;
-
+        let row = [], cell = '', quoted = false, closedQuote = false;
         for (let i = 0; i < text.length; i += 1) {
-          const char = text[i];
+          const ch = text[i];
           if (quoted) {
-            if (char === '"' && text[i + 1] === '"') {
-              cell += '"';
-              i += 1;
-            } else if (char === '"') {
-              quoted = false;
-            } else {
-              cell += char;
-            }
-          } else if (char === '"') {
+            if (ch === '"' && text[i + 1] === '"') { cell += '"'; i += 1; }
+            else if (ch === '"') { quoted = false; closedQuote = true; }
+            else cell += ch;
+          } else if (ch === '"') {
+            if (cell.length || closedQuote) throw new Error('ساختار نقل‌قول در فایل CSV معتبر نیست.');
             quoted = true;
-          } else if (char === ',') {
-            row.push(cell);
-            cell = '';
-          } else if (char === '\n') {
+          } else if (ch === ',') {
+            row.push(cell); cell = ''; closedQuote = false;
+          } else if (ch === '\n') {
             row.push(cell.replace(/\r$/, ''));
             if (row.some(value => String(value).trim() !== '')) rows.push(row);
-            row = [];
-            cell = '';
+            row = []; cell = ''; closedQuote = false;
           } else {
-            cell += char;
+            if (closedQuote && !/[\r\t ]/.test(ch)) throw new Error('پس از پایان یک مقدار نقل‌قول‌شده، داده نامعتبر در CSV پیدا شد.');
+            if (!closedQuote) cell += ch;
           }
         }
+        if (quoted) throw new Error('یک مقدار نقل‌قول‌شده در CSV بسته نشده است.');
         if (cell.length || row.length) {
           row.push(cell.replace(/\r$/, ''));
           if (row.some(value => String(value).trim() !== '')) rows.push(row);
@@ -510,106 +462,125 @@
         return rows;
       }
 
-      function headerKey(value) {
-        return String(value ?? '').trim().replace(/\u200c/g, '').replace(/\s+/g, '');
+      function parsePrice(raw) {
+        const text = normalizeDigits(raw).trim();
+        if (!text) return null;
+        const numeric = text.replace(/[\s,،٬]/g, '').replace(/(تومان|تومن|ریال)/g, '').replace(/[^0-9.\-]/g, '');
+        if (!numeric || !/^\d+(?:\.\d+)?$/.test(numeric)) return null;
+        const value = Number(numeric);
+        return Number.isFinite(value) && value >= 0 ? { value, display: text } : null;
       }
 
-      function parsePrice(value) {
-        const normalized = normalizeDigits(value).replace(/[\s,،٬]/g, '').replace(/[^0-9.-]/g, '');
-        if (!normalized) return null;
-        const price = Number(normalized);
-        return Number.isFinite(price) && price >= 0 ? price : null;
+      function isActiveStatus(value) {
+        const status = normalizeText(value);
+        if (!status) return true;
+        if (/(غیرفعال|غيرفعال|ناموجود|موجود نیست|مخفی|پنهان|خاموش|حذف|inactive|unavailable|hidden|disabled)/i.test(status)) return false;
+        if (/^(0|no|false|off|خیر|نه)$/.test(status)) return false;
+        return true;
       }
+      function isFeatured(value) { return /^(بله|آری|اره|yes|true|1)$/i.test(normalizeText(value)); }
 
       function applyPublishedRows(rows) {
-        if (!Array.isArray(rows) || rows.length < 2) {
-          throw new Error('فایل CSV خالی است یا سطرهای منو در آن پیدا نشد.');
-        }
-
+        if (!Array.isArray(rows) || rows.length < 2) throw new Error('فایل CSV خالی است یا سطرهای منو در آن پیدا نشد.');
         const headers = rows[0].map(headerKey);
-        const findColumn = (name, fallback) => {
-          const index = headers.indexOf(headerKey(name));
-          return index >= 0 ? index : fallback;
-        };
-        const col = {
-          category: findColumn('دسته اصلی', 0),
-          subgroup: findColumn('زیرگروه', 1),
-          name: findColumn('نام محصول', 2),
-          price: findColumn('قیمت', 3),
-          description: findColumn('توضیحات', 4),
-          status: findColumn('وضعیت', 5),
-          order: findColumn('ترتیب نمایش', 6),
-          featured: findColumn('پیشنهاد ویژه', 7)
-        };
+        const column = name => headers.indexOf(headerKey(name));
+        const common = ['دسته اصلی', 'زیرگروه', 'نام محصول', 'قیمت', 'توضیحات', 'وضعیت', 'پیشنهاد ویژه'];
+        const missing = common.filter(name => column(name) < 0);
+        const legacy = column('ترتیب نمایش') >= 0;
+        const modernNames = ['ترتیب تب', 'ترتیب زیرگروه', 'ترتیب محصول'];
+        const modern = modernNames.every(name => column(name) >= 0);
+        if (missing.length) throw new Error(`ستون‌های ضروری در شیت پیدا نشد: ${missing.join('، ')}`);
+        if (!legacy && !modern) throw new Error('ستون ترتیب نمایش در ساختار ۸ ستونی، یا هر سه ستون ترتیب تب، ترتیب زیرگروه و ترتیب محصول در ساختار ۱۰ ستونی لازم است.');
+        if (legacy && modern) throw new Error('ساختار ستون‌های ترتیب مبهم است؛ از ساختار ۸ ستونی یا ۱۰ ستونی استفاده کنید، نه ترکیبی از هر دو.');
 
-        const records = rows.slice(1).map((cells, index) => {
-          const get = key => String(cells[col[key]] ?? '').trim();
-          const orderText = normalizeDigits(get('order')).replace(/[^0-9.-]/g, '');
-          return {
-            category: get('category'),
-            subgroup: get('subgroup'),
-            name: get('name'),
-            price: parsePrice(get('price')),
-            description: get('description'),
-            status: get('status'),
-            order: orderText ? Number(orderText) : index + 1,
-            featured: get('featured')
+        const getCell = (cells, name) => String(cells[column(name)] ?? '').trim();
+        const records = [];
+        rows.slice(1).forEach((cells, index) => {
+          const category = getCell(cells, 'دسته اصلی');
+          const name = getCell(cells, 'نام محصول');
+          const priceRaw = getCell(cells, 'قیمت');
+          const status = getCell(cells, 'وضعیت');
+          if (!category || !name || !isActiveStatus(status)) return;
+          const parsedPrice = parsePrice(priceRaw);
+          if (!parsedPrice) return;
+          const subgroup = getCell(cells, 'زیرگروه') || canonicalCategory(category);
+          const record = {
+            category: canonicalCategory(category), categoryKey: categoryIdentity(category),
+            subgroup, subgroupKey: normalizeText(subgroup), name,
+            price: parsedPrice.value, priceDisplay: parsedPrice.display,
+            description: getCell(cells, 'توضیحات'), featured: isFeatured(getCell(cells, 'پیشنهاد ویژه')),
+            tabOrder: modern ? sortNumber(getCell(cells, 'ترتیب تب')) : 0,
+            subgroupOrder: modern ? sortNumber(getCell(cells, 'ترتیب زیرگروه')) : 0,
+            productOrder: modern ? sortNumber(getCell(cells, 'ترتیب محصول')) : sortNumber(getCell(cells, 'ترتیب نمایش')),
+            sourceIndex: index
           };
-        }).filter(item => {
-          if (!item.name || !item.category || item.price === null) return false;
-          return !/(غیرفعال|ناموجود|مخفی|خاموش|false|^no$|^0$)/i.test(item.status);
-        }).sort((a, b) => a.order - b.order);
+          records.push(record);
+        });
+        if (!records.length) throw new Error('هیچ محصول فعال و معتبری در شیت پیدا نشد.');
 
-        if (!records.length) throw new Error('محصول فعال و معتبری در برگه Menu پیدا نشد.');
-
-        const nextTabs = [];
-        const nextMenu = {};
-        const categoryKeys = new Map();
-        let featuredItem = null;
-
+        // ترتیب نامشخص در انتهای هر سطح قرار می‌گیرد و ترتیب اولیه شیت حفظ می‌شود.
+        const compareOrder = (a, b, field) => {
+          const av = a[field], bv = b[field];
+          if (av === null && bv === null) return a.sourceIndex - b.sourceIndex;
+          if (av === null) return 1;
+          if (bv === null) return -1;
+          return av - bv || a.sourceIndex - b.sourceIndex;
+        };
+        const categories = new Map();
         records.forEach(item => {
-          const categoryName = item.category || 'سایر';
-          if (!categoryKeys.has(categoryName)) {
-            const key = `menu-category-${nextTabs.length + 1}`;
-            categoryKeys.set(categoryName, key);
-            nextTabs.push([key, categoryName]);
-            nextMenu[key] = [];
-          }
-
-          const key = categoryKeys.get(categoryName);
-          const groupName = item.subgroup || categoryName;
-          let group = nextMenu[key].find(entry => entry.title === groupName);
-          if (!group) {
-            group = { title: groupName, items: [] };
-            nextMenu[key].push(group);
-          }
-          group.items.push([item.name, item.price]);
-          if (item.description && !group.note) group.note = item.description;
-
-          if (!featuredItem && /^(بله|آری|yes|true|1)$/i.test(item.featured.trim())) {
-            featuredItem = item;
-          }
+          if (!categories.has(item.categoryKey)) categories.set(item.categoryKey, { name: item.category, order: item.tabOrder, sourceIndex: item.sourceIndex, groups: new Map() });
+          const category = categories.get(item.categoryKey);
+          if (item.tabOrder !== null && (category.order === null || item.tabOrder < category.order)) category.order = item.tabOrder;
+          if (!category.groups.has(item.subgroupKey)) category.groups.set(item.subgroupKey, { name: item.subgroup, order: item.subgroupOrder, sourceIndex: item.sourceIndex, items: [] });
+          const group = category.groups.get(item.subgroupKey);
+          if (item.subgroupOrder !== null && (group.order === null || item.subgroupOrder < group.order)) group.order = item.subgroupOrder;
+          group.items.push(item);
         });
 
+        const orderedCategories = [...categories.values()].sort((a, b) => {
+          if (a.order === null && b.order === null) return a.sourceIndex - b.sourceIndex;
+          if (a.order === null) return 1;
+          if (b.order === null) return -1;
+          return a.order - b.order || a.sourceIndex - b.sourceIndex;
+        });
+        const nextTabs = [], nextMenu = {};
+        orderedCategories.forEach((category, index) => {
+          const key = `menu-category-${index + 1}`;
+          nextTabs.push([key, category.name]);
+          const orderedGroups = [...category.groups.values()].sort((a, b) => {
+            if (a.order === null && b.order === null) return a.sourceIndex - b.sourceIndex;
+            if (a.order === null) return 1;
+            if (b.order === null) return -1;
+            return a.order - b.order || a.sourceIndex - b.sourceIndex;
+          });
+          nextMenu[key] = orderedGroups.map(group => ({
+            title: group.name,
+            items: group.items.sort((a, b) => compareOrder(a, b, 'productOrder')).map(item => ({
+              name: item.name, price: item.price, priceDisplay: item.priceDisplay, description: item.description
+            }))
+          }));
+        });
+
+        const featuredItems = records.filter(item => item.featured).sort((a, b) => compareOrder(a, b, 'productOrder'));
+        // کارت فعلی قالب فقط یک محصول ویژه دارد؛ در صورت انتخاب چند مورد، اولین مورد طبق ترتیب شیت نمایش داده می‌شود.
+        if (featuredItems.length > 1) console.warn(`چند محصول پیشنهاد ویژه علامت‌گذاری شده‌اند (${featuredItems.length})؛ اولین مورد طبق ترتیب شیت نمایش داده می‌شود.`);
+
+        // جایگزینی منو فقط پس از اعتبارسنجی و ساخت کامل داده‌ها انجام می‌شود.
         TABS = nextTabs;
         MENU = nextMenu;
-        ensureNewShakeItem();
-        ensureRequestedProducts();
         currentCategory = TABS[0][0];
         renderTabs();
         panelEl.setAttribute('aria-labelledby', `tab-${currentCategory}`);
         renderMenu();
 
+        const featuredItem = featuredItems[0];
         if (featuredItem) {
           featuredName.textContent = featuredItem.name;
-          const featuredDisplayPrice = displayedPrice(featuredItem.name, featuredItem.price);
-          featuredPrice.textContent = toFa(featuredDisplayPrice);
-          featuredPrice.setAttribute('aria-label', `قیمت ${toFa(featuredDisplayPrice)}`);
+          featuredPrice.textContent = featuredItem.priceDisplay;
+          featuredPrice.setAttribute('aria-label', `قیمت ${featuredItem.priceDisplay}`);
           featuredDescription.textContent = featuredItem.description || 'یک انتخاب ویژه از منوی مونته';
           featuredCard.hidden = false;
-        } else {
-          featuredCard.hidden = true;
-        }
+        } else featuredCard.hidden = true;
       }
 
       async function loadPublishedMenu() {
@@ -617,16 +588,13 @@
           const response = await fetch(MENU_CSV_URL, { method: 'GET', mode: 'cors', cache: 'no-store' });
           if (!response.ok) throw new Error(`دریافت منو ناموفق بود (${response.status}).`);
           const csvText = await response.text();
-          if (!csvText || /^\s*<!doctype html|^\s*<html/i.test(csvText)) {
-            throw new Error('به‌جای فایل CSV، صفحه وب دریافت شد.');
-          }
+          if (!csvText.trim() || /^\s*<!doctype html|^\s*<html/i.test(csvText)) throw new Error('به‌جای فایل CSV، صفحه وب دریافت شد.');
           applyPublishedRows(parseCSV(csvText));
           statusEl.textContent = 'منو به‌روز شد';
           statusEl.classList.remove('is-error');
           statusEl.classList.add('is-ok');
         } catch (error) {
-          // در صورت قطعی اینترنت یا در دسترس نبودن Google Sheets، منوی پشتیبان داخل همین فایل نمایش داده می‌شود.
-          statusEl.textContent = 'نمایش نسخه پشتیبان منو';
+          statusEl.textContent = 'دریافت منوی آنلاین ناموفق بود؛ نسخه پشتیبان نمایش داده می‌شود';
           statusEl.classList.remove('is-ok');
           statusEl.classList.add('is-error');
           console.warn('Café Monte menu could not be refreshed from Google Sheets:', error);
@@ -637,14 +605,9 @@
         tabsEl.replaceChildren();
         TABS.forEach(([key, label]) => {
           const button = document.createElement('button');
-          button.type = 'button';
-          button.className = 'tab';
-          button.id = `tab-${key}`;
-          button.dataset.key = key;
-          button.setAttribute('role', 'tab');
-          button.setAttribute('aria-controls', 'menuPanel');
-          button.setAttribute('aria-selected', String(key === currentCategory));
-          button.tabIndex = key === currentCategory ? 0 : -1;
+          button.type = 'button'; button.className = 'tab'; button.id = `tab-${key}`; button.dataset.key = key;
+          button.setAttribute('role', 'tab'); button.setAttribute('aria-controls', 'menuPanel');
+          button.setAttribute('aria-selected', String(key === currentCategory)); button.tabIndex = key === currentCategory ? 0 : -1;
           button.textContent = label;
           button.addEventListener('click', () => selectCategory(key));
           tabsEl.appendChild(button);
@@ -653,68 +616,58 @@
 
       function selectCategory(key) {
         if (!MENU[key]) return;
-        currentCategory = key;
-        searchEl.value = '';
-        renderTabs();
-        panelEl.setAttribute('aria-labelledby', `tab-${key}`);
-        renderMenu();
-        const activeTab = document.getElementById(`tab-${key}`);
-        activeTab?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+        currentCategory = key; searchEl.value = ''; renderTabs();
+        panelEl.setAttribute('aria-labelledby', `tab-${key}`); renderMenu();
+        document.getElementById(`tab-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
       }
 
+      function itemParts(item) {
+        return Array.isArray(item)
+          ? { name: String(item[0] ?? ''), price: item[1], priceDisplay: String(item[1] ?? ''), description: '' }
+          : item;
+      }
       function renderMenu() {
         const query = searchEl.value.trim().toLocaleLowerCase('fa');
-        const groups = MENU[currentCategory];
+        const groups = MENU[currentCategory] || [];
         const fragment = document.createDocumentFragment();
         let matchCount = 0;
-
         groups.forEach(group => {
-          const matchingItems = group.items.filter(([name, price]) => {
-            const shownPrice = displayedPrice(name, price);
-            return name.toLocaleLowerCase('fa').includes(query) || String(shownPrice).includes(query) || toFa(shownPrice).includes(query);
+          const matchingItems = group.items.map(itemParts).filter(item => {
+            const priceText = item.priceDisplay ?? String(item.price ?? '');
+            return item.name.toLocaleLowerCase('fa').includes(query) || priceText.toLocaleLowerCase('fa').includes(query) || normalizeDigits(priceText).includes(normalizeDigits(query));
           });
           if (!matchingItems.length) return;
           matchCount += matchingItems.length;
-
-          const heading = document.createElement('li');
-          heading.className = 'group-title';
-          heading.textContent = group.title;
+          const heading = document.createElement('li'); heading.className = 'group-title'; heading.textContent = group.title;
           fragment.appendChild(heading);
-
-          matchingItems.forEach(([name, price]) => {
-            const item = document.createElement('li');
-            item.className = 'menu-item';
-            const itemName = document.createElement('span');
-            itemName.className = 'item-name';
-            itemName.textContent = name;
-            const itemPrice = document.createElement('b');
-            itemPrice.className = 'item-price';
-            const shownPrice = displayedPrice(name, price);
-            itemPrice.textContent = toFa(shownPrice);
-            itemPrice.setAttribute('aria-label', `قیمت ${toFa(shownPrice)}`);
-            item.append(itemName, itemPrice);
-            fragment.appendChild(item);
+          matchingItems.forEach(product => {
+            const item = document.createElement('li'); item.className = 'menu-item';
+            const copy = document.createElement('div'); copy.className = 'item-copy';
+            const itemName = document.createElement('span'); itemName.className = 'item-name'; itemName.textContent = product.name;
+            copy.appendChild(itemName);
+            if (product.description) {
+              const description = document.createElement('span'); description.className = 'item-description';
+              description.textContent = product.description; copy.appendChild(description);
+            }
+            const itemPrice = document.createElement('b'); itemPrice.className = 'item-price';
+            const shownPrice = product.priceDisplay ?? toFa(product.price);
+            itemPrice.textContent = shownPrice; itemPrice.setAttribute('aria-label', `قیمت ${shownPrice}`);
+            item.append(copy, itemPrice); fragment.appendChild(item);
           });
           if (group.note && !query) {
-            const note = document.createElement('li');
-            note.className = 'menu-note';
-            note.textContent = group.note;
-            fragment.appendChild(note);
+            const note = document.createElement('li'); note.className = 'menu-note'; note.textContent = group.note; fragment.appendChild(note);
           }
         });
-
         if (!matchCount) {
-          const empty = document.createElement('li');
-          empty.className = 'empty';
-          empty.textContent = 'موردی با این عبارت پیدا نشد. عبارت دیگری را امتحان کنید.';
-          fragment.appendChild(empty);
+          const empty = document.createElement('li'); empty.className = 'empty';
+          empty.textContent = 'موردی با این عبارت پیدا نشد. عبارت دیگری را امتحان کنید.'; fragment.appendChild(empty);
         }
         listEl.replaceChildren(fragment);
       }
 
       searchEl.addEventListener('input', renderMenu);
       renderTabs();
-      panelEl.setAttribute('aria-labelledby', 'tab-food');
+      panelEl.setAttribute('aria-labelledby', `tab-${currentCategory}`);
       renderMenu();
       loadPublishedMenu();
     })();
